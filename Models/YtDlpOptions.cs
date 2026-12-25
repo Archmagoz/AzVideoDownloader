@@ -10,5 +10,5 @@ namespace AzVideoDownloader.Models
     internal sealed record YtDlpOptions(string Title, MediaProfile Profile,
         string? VideoId, string? AudioId, bool Cover, bool Metadata, bool Subtitles,
         double? Start, double? End, bool UseFirefox = false,
-        VideoAcceleration Acceleration = VideoAcceleration.Cpu);
+        VideoAcceleration Acceleration = VideoAcceleration.Auto);
 }

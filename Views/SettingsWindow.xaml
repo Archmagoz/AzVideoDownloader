@@ -90,11 +90,11 @@
                               SelectedValuePath="Tag"
                               SelectionChanged="AccelerationSelector_SelectionChanged">
                         <ComboBoxItem Tag="Cpu">Desativada (CPU)</ComboBoxItem>
-                        <ComboBoxItem Tag="Auto">Automática (NVIDIA ou AMD)</ComboBoxItem>
+                        <ComboBoxItem Tag="Auto">Automática (NVIDIA → AMD → CPU)</ComboBoxItem>
                         <ComboBoxItem Tag="Nvidia">NVIDIA NVENC</ComboBoxItem>
                         <ComboBoxItem Tag="Amd">AMD AMF</ComboBoxItem>
                     </ComboBox>
-                    <TextBlock Text="Só para conversão em H.264. Faixas compatíveis são copiadas. Se a GPU falhar, o app usa a CPU."
+                    <TextBlock Text="Na conversão para H.264, o modo automático tenta NVIDIA e depois AMD. Se nenhuma GPU funcionar, o app usa o processador (CPU). Faixas compatíveis são copiadas."
                                Style="{StaticResource AppCaptionText}"/>
                 </StackPanel>
             </materialDesign:Card>

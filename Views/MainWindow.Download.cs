@@ -15,6 +15,7 @@ namespace AzVideoDownloader
 
         private CancellationTokenSource? _downloadCts;
         private bool _hasThumbnail;
+        private bool _embedCover = true;
         private bool _closeAfterDownload;
 
         #endregion
@@ -29,6 +30,7 @@ namespace AzVideoDownloader
             MergeAudioVideoCheckBox.Unchecked += OnOptionsChanged;
             DownloadPartialCheckBox.Checked += OnOptionsChanged;
             DownloadPartialCheckBox.Unchecked += OnOptionsChanged;
+            EmbedThumbnailCheckBox.Click += (_, _) => _embedCover = EmbedThumbnailCheckBox.IsChecked == true;
             OutputProfile.SelectionChanged += OnOptionsChanged;
             PopulateProfiles();
         }
@@ -55,7 +57,9 @@ namespace AzVideoDownloader
             VideoFormatListBox.IsEnabled = video;
             MergeAudioVideoCheckBox.IsEnabled = video && AudioFormatListBox.Items.Count > 0;
             AudioFormatListBox.IsEnabled = sound;
-            Enable(EmbedThumbnailCheckBox, profile.Cover && _hasThumbnail && !clip);
+            bool canEmbedCover = profile.Cover && _hasThumbnail && !clip;
+            EmbedThumbnailCheckBox.IsEnabled = canEmbedCover;
+            EmbedThumbnailCheckBox.IsChecked = canEmbedCover && _embedCover;
             Enable(EmbedMetadataCheckBox, profile.Metadata);
             Enable(EmbedSubtitlesCheckBox, profile.Subtitle != null && !clip);
 

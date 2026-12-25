@@ -49,7 +49,7 @@ namespace AzVideoDownloader.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("Cpu")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Auto")]
         public string VideoAcceleration {
             get {
                 return ((string)(this["VideoAcceleration"]));

@@ -41,7 +41,7 @@ Durante o download, a lista de formatos é bloqueada, o botão **Baixar** vira *
 
 A lista de fontes mostra dados do arquivo original. Em downloads completos, o FFmpeg copia as faixas compatíveis sem perda de qualidade e converte as incompatíveis conforme a tabela. Se a gravação com cópia falhar, tenta novamente com conversão completa. Para editar no Premiere, prefira fontes H.264 (avc1) e AAC (mp4a) em MP4. A compatibilidade com o contêiner não garante suporte no editor. Na conversão, áudio com perdas usa estéreo a 48 kHz e alvo de 192 kb/s. Vídeos convertidos para H.264 usam 4:2:0 de 8 bits com preenchimento de dimensões ímpares. Não há conversão específica para HDR.
 
-Em **Configurações → Aceleração de hardware**, escolha CPU (padrão), Automática, NVIDIA NVENC ou AMD AMF. A opção vale para a codificação H.264 em MP4, MKV e MOV, inclusive em recortes. O modo automático tenta NVIDIA e depois AMD. Se o codificador escolhido falhar, o programa usa a CPU com os arquivos já baixados. A barra de progresso indica o codificador em uso. É preciso uma GPU compatível e o driver do fabricante. A opção não acelera o download, a cópia direta, o áudio ou o VP9 em WebM.
+Em **Configurações → Aceleração de hardware**, escolha Automática (padrão), CPU, NVIDIA NVENC ou AMD AMF. A opção vale para a codificação H.264 em MP4, MKV e MOV, inclusive em recortes. O modo automático tenta NVIDIA e depois AMD. Se o codificador escolhido falhar, o programa usa a CPU com os arquivos já baixados. A barra de progresso indica o codificador em uso. É preciso uma GPU compatível e o driver do fabricante. A opção não acelera o download, a cópia direta, o áudio ou o VP9 em WebM.
 
 | Saída | Codecs de conversão | Capa | Legendas de texto |
 | --- | --- | --- | --- |
@@ -52,6 +52,7 @@ Em **Configurações → Aceleração de hardware**, escolha CPU (padrão), Auto
 | MP3, M4A, FLAC | MP3, AAC, FLAC | Sim | Não |
 | Opus, OGG, WAV, AAC | Opus, Vorbis, PCM 16 bits, AAC bruto | Não | Não |
 
+* **Incorporar capa** vem marcado quando há uma miniatura disponível e o formato aceita capa. Você pode desmarcar a opção.
 * **Recortar após baixar** baixa as fontes completas e recodifica o intervalo em segundos. Reserve espaço para as fontes e a saída. Capas e legendas ficam desativadas nos recortes.
 * **Gravar título nos metadados** usa o título editável. AAC bruto não aceita essa opção. A disponibilidade das legendas manuais depende da fonte.
 * **Usar sessão do Firefox** é opcional. Ative apenas para fontes confiáveis. A troca recarrega os formatos.

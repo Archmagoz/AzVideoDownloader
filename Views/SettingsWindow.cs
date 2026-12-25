@@ -16,7 +16,7 @@ namespace AzVideoDownloader
 
         internal static VideoAcceleration Acceleration =>
             Enum.TryParse(Properties.Settings.Default.VideoAcceleration, out VideoAcceleration mode) &&
-            Enum.IsDefined(mode) ? mode : VideoAcceleration.Cpu;
+            Enum.IsDefined(mode) ? mode : VideoAcceleration.Auto;
 
         #endregion
 

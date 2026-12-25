@@ -66,7 +66,9 @@ try
     YtDlpOptions combined = new("Local ç 100%", MediaProfile.Profiles[0], "mp4", "mp4", false, true, false, null, null);
     string url = $"http://{listener.LocalEndpoint}/fixture.mp4";
     List<string> attempts = [];
-    await VideoDownloadService.DownloadAsync(url, work, combined with { Acceleration = VideoAcceleration.Auto },
+    if (combined.Acceleration != VideoAcceleration.Auto)
+        throw new Exception("Expected automatic acceleration by default.");
+    await VideoDownloadService.DownloadAsync(url, work, combined,
         new Progress<double>(), timeout.Token, attempts.Add);
     if (attempts.Count != 0)
         throw new Exception("Stream copy must bypass GPU encoding.");
