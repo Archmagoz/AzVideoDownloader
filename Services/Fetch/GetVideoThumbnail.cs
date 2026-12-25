@@ -10,9 +10,15 @@ namespace AzVideoDownloader.Services.Fetch
     /// </summary>
     public sealed class GetVideoThumbnail
     {
+        #region Fields
+
         // Shared for the whole process: HttpClient is designed to be reused, and creating
         // one per request can exhaust sockets.
         private static readonly HttpClient _httpClient = new();
+
+        #endregion
+
+        #region Public Methods
 
         /// <summary>
         /// Downloads and decodes the thumbnail at the specified URL.
@@ -29,11 +35,11 @@ namespace AzVideoDownloader.Services.Fetch
 
             try
             {
-                var bytes = await _httpClient.GetByteArrayAsync(url);
+                byte[] bytes = await _httpClient.GetByteArrayAsync(url);
 
-                using var stream = new MemoryStream(bytes);
+                using MemoryStream stream = new(bytes);
 
-                var bitmap = new BitmapImage();
+                BitmapImage bitmap = new();
 
                 bitmap.BeginInit();
 
@@ -53,5 +59,7 @@ namespace AzVideoDownloader.Services.Fetch
                 return null;
             }
         }
+
+        #endregion
     }
 }

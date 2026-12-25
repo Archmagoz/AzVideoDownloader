@@ -4,27 +4,24 @@ using System.Windows.Controls;
 
 using Microsoft.Win32;
 
-using AzVideoDownloader.Helpers;
-
 namespace AzVideoDownloader
 {
-    /// <summary>
-    /// Output folder selection and the history of recently used directories.
-    /// The history is persisted in user settings and mirrored in the OutputDir ComboBox,
-    /// with the most recently used directory always first.
-    /// </summary>
     public partial class MainWindow
     {
-        // Maximum number of output directories retained in history.
+        #region Fields
+
         private const int MaxRecentOutputDirectories = 5;
 
-        // Separator used to serialize the history into a single setting.
-        // Safe because '|' is not a valid character in Windows paths.
+        // Windows paths cannot contain the history delimiter.
         private const char RecentDirectoriesSeparator = '|';
+
+        #endregion
+
+        #region Private Methods
 
         private void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFolderDialog
+            OpenFolderDialog dialog = new()
             {
                 Title = "Selecionar pasta de saída",
                 Multiselect = false
@@ -34,9 +31,6 @@ namespace AzVideoDownloader
                 SelectOutputDirectory(dialog.FolderName);
         }
 
-        /// <summary>
-        /// Adds an existing directory to the history and selects it.
-        /// </summary>
         private void SelectOutputDirectory(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
@@ -44,36 +38,28 @@ namespace AzVideoDownloader
 
             AddRecentOutputDirectory(directory);
 
-            // Select after the ComboBox items have been refreshed.
             OutputDir.SelectedItem = directory;
         }
 
-        /// <summary>
-        /// Activates the selected directory and moves it to the top of the history.
-        /// </summary>
         private void OutputDir_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (OutputDir.SelectedItem is not string directory)
                 return;
 
-            var directories = MoveToFront(GetRecentOutputDirectories(), directory);
+            List<string> directories = MoveToFront(GetRecentOutputDirectories(), directory);
             SaveRecentOutputDirectories(directories);
 
-            // Rebuild the ComboBox only when the order is out of sync with the history.
             if (OutputDir.Items.Count > 0 &&
-                !(OutputDir.Items[0] as string).EqualsIgnoreCase(directory))
+                !string.Equals(OutputDir.Items[0] as string, directory, StringComparison.OrdinalIgnoreCase))
             {
                 PopulateRecentOutputDirectories(directories);
                 OutputDir.SelectedItem = directory;
             }
         }
 
-        /// <summary>
-        /// Adds a directory to the history, trimmed to the maximum size, and refreshes the ComboBox.
-        /// </summary>
         private void AddRecentOutputDirectory(string directory)
         {
-            var directories = MoveToFront(GetRecentOutputDirectories(), directory);
+            List<string> directories = MoveToFront(GetRecentOutputDirectories(), directory);
 
             if (directories.Count > MaxRecentOutputDirectories)
                 directories.RemoveRange(
@@ -84,13 +70,9 @@ namespace AzVideoDownloader
             PopulateRecentOutputDirectories(directories);
         }
 
-        /// <summary>
-        /// Loads persisted directories and removes paths that no longer exist.
-        /// The pruned list is written back so stale entries do not accumulate.
-        /// </summary>
         private void LoadRecentOutputDirectories()
         {
-            var directories = GetRecentOutputDirectories()
+            List<string> directories = GetRecentOutputDirectories()
                 .Where(Directory.Exists)
                 .ToList();
 
@@ -101,13 +83,9 @@ namespace AzVideoDownloader
                 OutputDir.SelectedItem = directories[0];
         }
 
-        /// <summary>
-        /// Reads the persisted history, dropping blanks and case-insensitive duplicates
-        /// and capping it at <see cref="MaxRecentOutputDirectories"/> entries.
-        /// </summary>
         private static List<string> GetRecentOutputDirectories()
         {
-            var stored = Properties.Settings.Default.RecentOutputDirectories;
+            string stored = Properties.Settings.Default.RecentOutputDirectories;
 
             if (string.IsNullOrWhiteSpace(stored))
                 return [];
@@ -121,8 +99,11 @@ namespace AzVideoDownloader
 
         private static void SaveRecentOutputDirectories(IEnumerable<string> directories)
         {
-            Properties.Settings.Default.RecentOutputDirectories =
-                string.Join(RecentDirectoriesSeparator, directories);
+            string history = string.Join(RecentDirectoriesSeparator, directories);
+            if (history == Properties.Settings.Default.RecentOutputDirectories)
+                return;
+
+            Properties.Settings.Default.RecentOutputDirectories = history;
             Properties.Settings.Default.Save();
         }
 
@@ -130,20 +111,18 @@ namespace AzVideoDownloader
         {
             OutputDir.Items.Clear();
 
-            foreach (var directory in directories)
+            foreach (string directory in directories)
                 OutputDir.Items.Add(directory);
         }
 
-        /// <summary>
-        /// Removes any existing occurrence of a directory (case-insensitive) and inserts it
-        /// at the top of the list. Mutates and returns the same list instance.
-        /// </summary>
         private static List<string> MoveToFront(List<string> directories, string directory)
         {
-            directories.RemoveAll(path => path.EqualsIgnoreCase(directory));
+            directories.RemoveAll(path => string.Equals(path, directory, StringComparison.OrdinalIgnoreCase));
             directories.Insert(0, directory);
 
             return directories;
         }
+
+        #endregion
     }
 }

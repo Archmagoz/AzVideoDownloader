@@ -1,7 +1,6 @@
-using YoutubeDLSharp;
-
 using AzVideoDownloader.Models;
 using AzVideoDownloader.Services.Core;
+using YoutubeDLSharp;
 
 namespace AzVideoDownloader.Services.Fetch
 {
@@ -9,9 +8,15 @@ namespace AzVideoDownloader.Services.Fetch
     /// Fetches video metadata and converts yt-dlp format data into
     /// application-specific models without depending on UI components.
     /// </summary>
-    public sealed class GetVideoinfo(YoutubeDL ytdl)
+    public sealed class GetVideoInfo(YoutubeDL ytdl)
     {
+        #region Fields
+
         private readonly YoutubeDL _ytdl = ytdl;
+
+        #endregion
+
+        #region Public Methods
 
         /// <summary>
         /// Fetches metadata for the specified URL.
@@ -22,26 +27,23 @@ namespace AzVideoDownloader.Services.Fetch
         /// </summary>
         public async Task<VideoInfoResult?> FetchAsync(
             string url,
+            bool useFirefox,
             CancellationToken ct)
         {
-            // The background self-update replaces yt-dlp.exe on disk, so no yt-dlp
-            // process may be spawned until it has finished. The update task never
-            // faults; the token only lets the caller abandon the wait.
             await ToolManagerService.YtDlpUpdateTask.WaitAsync(ct);
 
-            var result = await _ytdl.RunVideoDataFetch(
+            RunResult<YoutubeDLSharp.Metadata.VideoData> result = await _ytdl.RunVideoDataFetch(
                 url,
                 ct: ct,
-                overrideOptions: ToolManagerService.CreateOverrideOptions());
+                overrideOptions: ToolManagerService.CreateOverrideOptions(useFirefox));
 
             if (!result.Success)
                 return null;
 
-            var info = result.Data;
+            YoutubeDLSharp.Metadata.VideoData info = result.Data;
 
             return new VideoInfoResult
             {
-                // Same placeholder as the VideoInfoResult.Title default ("no title").
                 Title = info.Title ?? "—",
                 DurationSeconds = info.Duration,
                 ThumbnailUrl = info.Thumbnail,
@@ -50,35 +52,39 @@ namespace AzVideoDownloader.Services.Fetch
             };
         }
 
-        // yt-dlp reports "none" for a missing codec and the value is null when the codec
-        // is unknown. Both cases are treated as "no stream of that kind" in the filters below.
+        #endregion
+
+        #region Private Methods
+
+        // Unknown codecs occur on direct URLs. FFmpeg must still resolve each requested stream.
 
         /// <summary>
         /// Converts video-capable yt-dlp formats into display models,
         /// ordered by descending video resolution. Includes combined video+audio
         /// formats; formats with unknown height are listed last.
         /// </summary>
-        private static List<GetAVFormatList> BuildVideoFormats(
+        private static List<SourceFormat> BuildVideoFormats(
             IEnumerable<YoutubeDLSharp.Metadata.FormatData> formats)
         {
             return [.. formats
-                .Where(f => f.VideoCodec != "none" && f.VideoCodec != null)
+                .Where(f => VideoDownloadService.IsSupportedId(f.FormatId))
+                .Where(f => f.VideoCodec != "none" && f.Extension != "mhtml")
                 .OrderByDescending(f => f.Height ?? 0)
-                .Select(GetAVFormatList.ForVideo)];
+                .Select(SourceFormat.ForVideo)];
         }
 
-        /// <summary>
-        /// Converts audio-only yt-dlp formats (no video stream) into display models,
-        /// ordered by descending audio bitrate.
-        /// </summary>
-        private static List<GetAVFormatList> BuildAudioFormats(
+        // Combined sources also expose usable audio. Prefer standalone streams to save bandwidth.
+        private static List<SourceFormat> BuildAudioFormats(
             IEnumerable<YoutubeDLSharp.Metadata.FormatData> formats)
         {
             return [.. formats
-                .Where(f => f.AudioCodec != "none" && f.AudioCodec != null
-                         && (f.VideoCodec == "none" || f.VideoCodec == null))
-                .OrderByDescending(f => f.AudioBitrate ?? 0)
-                .Select(GetAVFormatList.ForAudio)];
+                .Where(f => VideoDownloadService.IsSupportedId(f.FormatId))
+                .Where(f => f.AudioCodec != "none" && f.Extension != "mhtml")
+                .OrderBy(f => f.VideoCodec is not (null or "none"))
+                .ThenByDescending(f => f.AudioBitrate ?? 0)
+                .Select(SourceFormat.ForAudio)];
         }
+
+        #endregion
     }
 }

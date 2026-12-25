@@ -1,18 +1,26 @@
-﻿using System.Windows;
+using System.Windows;
+using System.Windows.Controls;
 
+using AzVideoDownloader.Models;
 using AzVideoDownloader.Services.Theming;
 
 namespace AzVideoDownloader
 {
-    /// <summary>
-    /// Modal settings dialog (opened from MainWindow). Each change is persisted
-    /// immediately; there is no separate save or cancel step.
-    /// </summary>
     public partial class SettingsWindow : Window
     {
+        #region Fields
+
         // Prevents setting changes from being persisted during initialization:
         // assigning IsChecked in LoadSettings raises the same events as a user click.
         private bool _isLoadingSettings;
+
+        internal static VideoAcceleration Acceleration =>
+            Enum.TryParse(Properties.Settings.Default.VideoAcceleration, out VideoAcceleration mode) &&
+            Enum.IsDefined(mode) ? mode : VideoAcceleration.Auto;
+
+        #endregion
+
+        #region Constructors
 
         public SettingsWindow()
         {
@@ -20,15 +28,17 @@ namespace AzVideoDownloader
             LoadSettings();
         }
 
-        /// <summary>
-        /// Loads persisted settings into the UI.
-        /// </summary>
+        #endregion
+
+        #region Private Methods
+
         private void LoadSettings()
         {
             _isLoadingSettings = true;
 
             try
             {
+                AccelerationSelector.SelectedValue = Acceleration.ToString();
                 LoadPopupSetting();
                 LoadThemeSetting();
             }
@@ -38,18 +48,12 @@ namespace AzVideoDownloader
             }
         }
 
-        /// <summary>
-        /// Loads the persisted popup visibility setting.
-        /// </summary>
         private void LoadPopupSetting()
         {
             PopupsToggle.IsChecked =
                 Properties.Settings.Default.ShowPopups;
         }
 
-        /// <summary>
-        /// Loads the persisted theme and reflects the resolved theme in the UI.
-        /// </summary>
         private void LoadThemeSetting()
         {
             // Use the resolved theme so System mode reflects the current
@@ -59,9 +63,6 @@ namespace AzVideoDownloader
                 ThemeManager.ThemeMode.Dark;
         }
 
-        /// <summary>
-        /// Enables dark mode.
-        /// </summary>
         private void DarkModeToggle_Checked(
             object sender,
             RoutedEventArgs e)
@@ -73,11 +74,6 @@ namespace AzVideoDownloader
                 ThemeManager.ThemeMode.Dark);
         }
 
-        /// <summary>
-        /// Enables light mode.
-        /// Note that this persists an explicit <see cref="ThemeManager.ThemeMode.Light"/>:
-        /// once the user touches the toggle, the app no longer follows the Windows theme.
-        /// </summary>
         private void DarkModeToggle_Unchecked(
             object sender,
             RoutedEventArgs e)
@@ -89,11 +85,6 @@ namespace AzVideoDownloader
                 ThemeManager.ThemeMode.Light);
         }
 
-        /// <summary>
-        /// Updates and persists the popup visibility setting.
-        /// This is the setting read by <c>UserNotification.ShowPopup</c>; error popups
-        /// shown through <c>ShowPopupForced</c> are not affected by it.
-        /// </summary>
         private void PopupsToggle_Changed(
             object sender,
             RoutedEventArgs e)
@@ -107,14 +98,22 @@ namespace AzVideoDownloader
             Properties.Settings.Default.Save();
         }
 
-        /// <summary>
-        /// Closes the settings window.
-        /// </summary>
+        private void AccelerationSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isLoadingSettings || AccelerationSelector.SelectedValue is not string mode)
+                return;
+
+            Properties.Settings.Default.VideoAcceleration = mode;
+            Properties.Settings.Default.Save();
+        }
+
         private void CloseButton_Click(
             object sender,
             RoutedEventArgs e)
         {
             Close();
         }
+
+        #endregion
     }
 }
