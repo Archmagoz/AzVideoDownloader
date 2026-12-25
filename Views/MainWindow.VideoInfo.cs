@@ -140,7 +140,7 @@ namespace AzVideoDownloader
             _currentVideoDurationSeconds = null;
 
             SetVideoTitle(null);
-            _hasThumbnail = false;
+            _hasThumbnail = null;
             UpdateOptions();
             VideoDurationText.Text = "—";
             VideoFpsText.Text = "—";

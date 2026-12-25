@@ -14,7 +14,7 @@ namespace AzVideoDownloader
         #region Fields
 
         private CancellationTokenSource? _downloadCts;
-        private bool _hasThumbnail;
+        private bool? _hasThumbnail;
         private bool _embedCover = true;
         private bool _closeAfterDownload;
 
@@ -57,7 +57,7 @@ namespace AzVideoDownloader
             VideoFormatListBox.IsEnabled = video;
             MergeAudioVideoCheckBox.IsEnabled = video && AudioFormatListBox.Items.Count > 0;
             AudioFormatListBox.IsEnabled = sound;
-            bool canEmbedCover = profile.Cover && _hasThumbnail && !clip;
+            bool canEmbedCover = profile.Cover && _hasThumbnail != false && !clip;
             EmbedThumbnailCheckBox.IsEnabled = canEmbedCover;
             EmbedThumbnailCheckBox.IsChecked = canEmbedCover && _embedCover;
             Enable(EmbedMetadataCheckBox, profile.Metadata);
@@ -114,7 +114,7 @@ namespace AzVideoDownloader
 
             EndTitleEdit(commit: true);
             YtDlpOptions job = new(VideoTitleText.Text, profile, video ? videoId : null,
-                audio ? audioId : null, EmbedThumbnailCheckBox.IsChecked == true,
+                audio ? audioId : null, _hasThumbnail == true && EmbedThumbnailCheckBox.IsChecked == true,
                 EmbedMetadataCheckBox.IsChecked == true, EmbedSubtitlesCheckBox.IsChecked == true,
                 clip ? start : null, clip ? end : null, FirefoxCookies.IsChecked == true,
                 SettingsWindow.Acceleration);

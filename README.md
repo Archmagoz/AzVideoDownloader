@@ -52,9 +52,9 @@ Em **Configurações → Aceleração de hardware**, escolha Automática (padrã
 | MP3, M4A, FLAC | MP3, AAC, FLAC | Sim | Não |
 | Opus, OGG, WAV, AAC | Opus, Vorbis, PCM 16 bits, AAC bruto | Não | Não |
 
-* **Incorporar capa** vem marcado quando há uma miniatura disponível e o formato aceita capa. Você pode desmarcar a opção.
+* **Incorporar capa** vem marcado desde a abertura do aplicativo. A opção fica indisponível se a fonte não tiver miniatura ou o formato não aceitar capa. Você pode desmarcar a opção.
 * **Recortar após baixar** baixa as fontes completas e recodifica o intervalo em segundos. Reserve espaço para as fontes e a saída. Capas e legendas ficam desativadas nos recortes.
-* **Gravar título nos metadados** usa o título editável. AAC bruto não aceita essa opção. A disponibilidade das legendas manuais depende da fonte.
+* **Incorporar metadados** grava apenas o título editável no arquivo. AAC bruto não aceita essa opção. A disponibilidade das legendas manuais depende da fonte.
 * **Usar sessão do Firefox** é opcional. Ative apenas para fontes confiáveis. A troca recarrega os formatos.
 * O FFprobe verifica a família do contêiner, os codecs e as faixas antes de salvar. Arquivos existentes são preservados. Clique no título para mudar o nome.
 

@@ -189,10 +189,12 @@
 
                             <CheckBox x:Name="EmbedThumbnailCheckBox"
                                       Content="Incorporar capa"
+                                      IsChecked="True"
                                       Margin="0,0,0,10"/>
 
                             <CheckBox x:Name="EmbedMetadataCheckBox"
-                                      Content="Gravar título nos metadados"
+                                      Content="Incorporar metadados"
+                                      ToolTip="Grava apenas o título editável nos metadados do arquivo."
                                       IsChecked="True"
                                       Margin="0,0,0,10"/>
 
