@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         Title="Az Video Downloader"
         Icon="/icon.ico"
-        Width="1250"
+        Width="1280"
         Height="720"
         MinWidth="1100"
         MinHeight="650"
