@@ -39,9 +39,9 @@ Durante o download, a lista de formatos é bloqueada, o botão **Baixar** vira *
 
 ## Saída na versão 2.0
 
-A lista de fontes mostra dados do arquivo original. O FFmpeg recodifica as faixas selecionadas. Tamanho, bitrate e qualidade podem mudar. Os perfis com compressão de áudio com perdas usam estéreo a 48 kHz, com alvo de 192 kb/s. Vídeos H.264 usam 4:2:0 de 8 bits com preenchimento de dimensões ímpares. Não há conversão específica para HDR.
+A lista de fontes mostra dados do arquivo original. Em downloads completos, o FFmpeg copia as faixas compatíveis sem perda de qualidade e converte as incompatíveis conforme a tabela. Se a gravação com cópia falhar, tenta novamente com conversão completa. Para editar no Premiere, prefira fontes H.264 (avc1) e AAC (mp4a) em MP4. A compatibilidade com o contêiner não garante suporte no editor. Na conversão, áudio com perdas usa estéreo a 48 kHz e alvo de 192 kb/s. Vídeos convertidos para H.264 usam 4:2:0 de 8 bits com preenchimento de dimensões ímpares. Não há conversão específica para HDR.
 
-| Saída | Codecs | Capa | Legendas de texto |
+| Saída | Codecs de conversão | Capa | Legendas de texto |
 | --- | --- | --- | --- |
 | MP4 | H.264 + AAC | Sim | mov_text |
 | MKV | H.264 + AAC | Sim | SubRip |

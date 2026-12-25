@@ -41,11 +41,39 @@ namespace AzVideoDownloader.Services.Core
                 string? cover = Directory.GetFiles(work, "source.jpg").SingleOrDefault();
                 string output = Path.Combine(work, $"result.{job.Profile.Extension}");
                 progress.Report(100);
-                await RunAsync(ToolManagerService.FfmpegPath, work,
-                    job.Profile.BuildArguments(job, primary, audio, subtitles, cover, output), token);
-                string report = await RunAsync(ToolManagerService.FfprobePath, work,
-                    ["-v", "error", "-show_streams", "-show_format", "-of", "json", output], token);
-                Verify(report, job, subtitles.Length);
+                MediaProfile.CopyTracks copy = default;
+                if (job.Start == null)
+                {
+                    string? videoCodec = job.VideoId == null ? null : await CodecAsync(primary, "V:0");
+                    string? audioCodec = job.AudioId == null ? null : await CodecAsync(audio ?? primary, "a:0");
+                    copy = job.Profile.SelectCopyTracks(videoCodec, audioCodec);
+                }
+
+                try
+                {
+                    await WriteAsync(copy);
+                }
+                catch (IOException) when (copy != default && !token.IsCancellationRequested)
+                {
+                    // A supported codec can still have incompatible stream parameters.
+                    File.Delete(output);
+                    await WriteAsync(default);
+                }
+
+                async Task<string> CodecAsync(string path, string stream) =>
+                    (await RunAsync(ToolManagerService.FfprobePath, work,
+                        ["-v", "error", "-select_streams", stream, "-show_entries", "stream=codec_name",
+                         "-of", "default=nw=1:nk=1", path], token)).Trim();
+
+                async Task WriteAsync(MediaProfile.CopyTracks tracks)
+                {
+                    await RunAsync(ToolManagerService.FfmpegPath, work,
+                        job.Profile.BuildArguments(job, primary, audio, subtitles, cover, output, tracks), token);
+                    string report = await RunAsync(ToolManagerService.FfprobePath, work,
+                        ["-v", "error", "-show_streams", "-show_format", "-of", "json", output], token);
+                    Verify(report, job, subtitles.Length, tracks);
+                }
+
                 token.ThrowIfCancellationRequested();
                 File.Move(output, destination);
 
@@ -87,7 +115,7 @@ namespace AzVideoDownloader.Services.Core
             }
         }
 
-        internal static void Verify(string report, YtDlpOptions job, int subtitles)
+        internal static void Verify(string report, YtDlpOptions job, int subtitles, MediaProfile.CopyTracks copy = default)
         {
             using JsonDocument json = JsonDocument.Parse(report);
             JsonElement[] streams = json.RootElement.GetProperty("streams").EnumerateArray().ToArray();
@@ -113,8 +141,8 @@ namespace AzVideoDownloader.Services.Core
                     s.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 0)
                 .All(s => s.GetProperty("codec_name").GetString() == ExpectedCodec(encoder));
 
-            if (!formats.Contains(muxer) || !Matches("audio", job.Profile.Audio) ||
-                !Matches("video", job.Profile.Video) || !Matches("subtitle", job.Profile.Subtitle))
+            if (!formats.Contains(muxer) || !Matches("audio", copy.Audio ?? job.Profile.Audio) ||
+                !Matches("video", copy.Video ?? job.Profile.Video) || !Matches("subtitle", job.Profile.Subtitle))
                 throw new InvalidDataException("O contêiner ou codec gerado não corresponde ao perfil.");
 
             int Count(string type) => streams.Count(s => s.GetProperty("codec_type").GetString() == type);

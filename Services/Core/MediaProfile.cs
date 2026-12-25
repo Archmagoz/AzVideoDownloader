@@ -28,8 +28,35 @@ namespace AzVideoDownloader.Services.Core
 
         #region Internal Methods
 
+        internal readonly record struct CopyTracks(string? Video, string? Audio);
+
+        internal CopyTracks SelectCopyTracks(string? video, string? audio)
+        {
+            bool copyVideo = Extension switch
+            {
+                "mkv" => true,
+                "mp4" => video is "h264" or "hevc" or "av1" or "vp9" or "mpeg4" or "mpeg2video",
+                "mov" => video is "h264" or "hevc" or "prores" or "mpeg4" or "mjpeg" or "dnxhd",
+                "webm" => video is "vp8" or "vp9" or "av1",
+                _ => false
+            };
+            bool copyAudio = Extension switch
+            {
+                "mkv" => true,
+                "mp4" => audio is "aac" or "mp3" or "ac3" or "eac3" or "opus" or "alac" or "flac",
+                "mov" => audio is "aac" or "mp3" or "ac3" or "eac3" or "alac" ||
+                    audio?.StartsWith("pcm_", StringComparison.Ordinal) == true,
+                "webm" => audio is "opus" or "vorbis",
+                "m4a" => audio is "aac" or "alac",
+                "ogg" => audio is "vorbis" or "opus" or "flac",
+                "wav" => audio?.StartsWith("pcm_", StringComparison.Ordinal) == true,
+                _ => audio == Extension
+            };
+            return new(copyVideo ? video : null, copyAudio ? audio : null);
+        }
+
         internal List<string> BuildArguments(YtDlpOptions job, string source, string? audio,
-            string[] subtitles, string? cover, string output)
+            string[] subtitles, string? cover, string output, CopyTracks copy = default)
         {
             bool video = Video != null;
             if (video != (job.VideoId != null) || (!video && job.AudioId == null) ||
@@ -59,18 +86,18 @@ namespace AzVideoDownloader.Services.Core
             if (video)
             {
                 // Uppercase V excludes attached artwork from the main video selection.
-                args.AddRange(["-map", "0:V:0", "-c:v:0", Video!]);
-                if (Video == "libx264")
+                args.AddRange(["-map", "0:V:0", "-c:v:0", copy.Video == null ? Video! : "copy"]);
+                if (copy.Video == null && Video == "libx264")
                     args.AddRange(["-crf", "18", "-pix_fmt", "yuv420p",
                         "-filter:v:0", "pad=ceil(iw/2)*2:ceil(ih/2)*2"]);
-                else
+                else if (copy.Video == null)
                     args.AddRange(["-crf", "28", "-b:v:0", "0", "-row-mt", "1"]);
             }
 
             if (job.AudioId != null)
             {
-                args.AddRange(["-map", audio == null ? "0:a:0" : "1:a:0", "-c:a", Audio]);
-                if (Audio is "libmp3lame" or "aac" or "libopus" or "libvorbis")
+                args.AddRange(["-map", audio == null ? "0:a:0" : "1:a:0", "-c:a", copy.Audio == null ? Audio : "copy"]);
+                if (copy.Audio == null && Audio is ("libmp3lame" or "aac" or "libopus" or "libvorbis"))
                     args.AddRange(["-ac", "2", "-ar", "48000", "-b:a", "192k"]);
             }
 

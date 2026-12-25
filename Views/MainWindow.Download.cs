@@ -61,9 +61,9 @@ namespace AzVideoDownloader
 
             string codecs = string.Join(" + ", new[] { profile.Video, sound ? profile.Audio : null }
                 .Where(codec => codec != null));
-            ProfileDetails.Text = $"Recodificação: {codecs}" +
-                (sound && profile.Audio is not ("flac" or "pcm_s16le") ? " (estéreo)" : "") +
-                (clip ? "\nBaixa a fonte completa. Sem capa ou legendas no recorte." : "");
+            ProfileDetails.Text = clip
+                ? $"Recodificação: {codecs}\nBaixa a fonte completa. Sem capa ou legendas no recorte."
+                : $"Copia faixas compatíveis. Conversão se necessária: {codecs}";
 
             static void Enable(CheckBox option, bool enabled)
             {

@@ -25,16 +25,19 @@ try
                 video && clip ? null : "a", profile.Cover && !clip, profile.Metadata,
                 video && !clip, clip ? 1 : null, clip ? 2 : null);
             string[] subs = job.Subtitles ? ["source.en.vtt"] : [];
+            var copy = clip ? default : profile.SelectCopyTracks(video ? "h264" : null, video ? "pcm_s16le" : "aac");
+            if (!clip && profile.Extension == "mp4" && copy != new MediaProfile.CopyTracks("h264", null))
+                throw new Exception("Expected video copy and audio conversion.");
             Encode(job.Profile.BuildArguments(job, "source.mp4", video && !clip ? "audio.wav" : null,
-                subs, job.Cover ? "cover.jpg" : null, output).ToArray());
+                subs, job.Cover ? "cover.jpg" : null, output, copy).ToArray());
             string report = Run("ffprobe", ["-v", "error", "-count_packets", "-show_streams", "-show_format", "-of", "json", output]);
-            VideoDownloadService.Verify(report, job, subs.Length);
+            VideoDownloadService.Verify(report, job, subs.Length, copy);
             using JsonDocument json = JsonDocument.Parse(report);
             JsonElement format = json.RootElement.GetProperty("format");
             double duration = double.Parse(format.GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
             // Raw ADTS has no duration header. Count the 1024-sample AAC frames instead.
             if (profile.Extension == "aac")
-                duration = int.Parse(json.RootElement.GetProperty("streams")[0].GetProperty("nb_read_packets").GetString()!) * 1024d / 48000;
+                duration = int.Parse(json.RootElement.GetProperty("streams")[0].GetProperty("nb_read_packets").GetString()!) * 1024d / int.Parse(json.RootElement.GetProperty("streams")[0].GetProperty("sample_rate").GetString()!);
             if (Math.Abs(duration - (clip ? 1 : 3)) > 0.15)
                 throw new Exception($"{output} duration {duration}");
             if (job.Metadata && !report.Contains("Teste 100% ç"))
@@ -83,6 +86,10 @@ try
     try { await server; } catch (OperationCanceledException) { }
     if (!File.Exists(Path.Combine(work, combined.Title + ".mp4")) || Directory.GetDirectories(work).Length != 0)
         throw new Exception("Publication or cleanup failed.");
+    string Hash(string file) => Run("ffmpeg", ["-v", "error", "-i", file, "-map", "0:v", "-map", "0:a",
+        "-c", "copy", "-f", "streamhash", "-"]);
+    if (Hash("source.mp4") != Hash(combined.Title + ".mp4"))
+        throw new Exception("Combined MP4 streams changed.");
     Console.WriteLine("Local download passed");
 }
 finally
