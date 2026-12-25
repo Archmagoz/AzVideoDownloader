@@ -315,7 +315,7 @@
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
 
-                        <Border Height="210"
+                        <Border Height="310"
                                 CornerRadius="8"
                                 Background="{DynamicResource MaterialDesignDivider}"
                                 ClipToBounds="True">
