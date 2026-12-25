@@ -8,7 +8,7 @@
         Title="Az Video Downloader"
         Icon="/icon.ico"
         Width="1280"
-        Height="720"
+        Height="900"
         MinWidth="1100"
         MinHeight="650"
         WindowStartupLocation="CenterScreen"
