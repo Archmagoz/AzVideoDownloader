@@ -12,7 +12,6 @@ namespace AzVideoDownloader
     {
         #region Fields
 
-
         private const string TitlePlaceholder = "—";
         private const string TitleEditToolTip = "Clique para editar o nome do arquivo";
 

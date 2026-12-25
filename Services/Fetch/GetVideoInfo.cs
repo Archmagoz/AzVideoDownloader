@@ -30,9 +30,6 @@ namespace AzVideoDownloader.Services.Fetch
             bool useFirefox,
             CancellationToken ct)
         {
-            // The background self-update replaces yt-dlp.exe on disk, so no yt-dlp
-            // process may be spawned until it has finished. The update task never
-            // faults; the token only lets the caller abandon the wait.
             await ToolManagerService.YtDlpUpdateTask.WaitAsync(ct);
 
             RunResult<YoutubeDLSharp.Metadata.VideoData> result = await _ytdl.RunVideoDataFetch(

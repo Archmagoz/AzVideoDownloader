@@ -6,19 +6,12 @@ using AzVideoDownloader.Helpers;
 
 namespace AzVideoDownloader
 {
-    /// <summary>
-    /// Video link input: paste handling and the debounced trigger that starts the metadata fetch.
-    /// </summary>
     public partial class MainWindow
     {
         #region Fields
 
-
         private static readonly TimeSpan LinkDebounceDelay = TimeSpan.FromMilliseconds(700);
 
-        // Coalesces rapid input changes so a metadata fetch is not started on every keystroke.
-        // Assigned in the constructor, which may return early when the bundled tools
-        // cannot be extracted (the app shuts down), hence the null! initializer.
         private readonly DebouncedTrigger _linkDebounce = null!;
 
         #endregion
@@ -60,8 +53,6 @@ namespace AzVideoDownloader
             _linkDebounce.Arm();
         }
 
-        // Fire-and-forget: FetchVideoInfoAsync is expected to handle its own errors,
-        // since nothing observes the returned task here.
         private void OnLinkDebounceElapsed()
         {
             string link = InputLink.Text.Trim();

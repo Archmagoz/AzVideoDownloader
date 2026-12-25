@@ -3,30 +3,14 @@
 
         <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/Roboto-SemiBold.ttf#Roboto SemiBold</FontFamily>
 
-        <sys:Double x:Key="FontSizeHeading1"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">28</sys:Double>
-
         <sys:Double x:Key="FontSizeHeading2"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">20</sys:Double>
-
-        <sys:Double x:Key="FontSizeHeading3"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">16</sys:Double>
 
         <sys:Double x:Key="FontSizeBody"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">14</sys:Double>
 
         <sys:Double x:Key="FontSizeCaption"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
-
-        <Style x:Key="AppHeading1"
-               TargetType="TextBlock">
-                <Setter Property="FontFamily"
-                        Value="{StaticResource AppFontFamily}"/>
-                <Setter Property="FontSize"
-                        Value="{StaticResource FontSizeHeading1}"/>
-                <Setter Property="TextWrapping"
-                        Value="Wrap"/>
-        </Style>
 
         <Style x:Key="AppHeading2"
                TargetType="TextBlock">

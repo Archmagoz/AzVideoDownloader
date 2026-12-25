@@ -59,7 +59,7 @@ namespace AzVideoDownloader
             Enable(EmbedMetadataCheckBox, profile.Metadata);
             Enable(EmbedSubtitlesCheckBox, profile.Subtitle != null && !clip);
 
-            string codecs = string.Join(" + ", new[] { profile.Video, sound ? profile.Audio : null }
+            string codecs = string.Join(" + ", new[] { profile.Video == "libx264" ? "H.264" : profile.Video, sound ? profile.Audio : null }
                 .Where(codec => codec != null));
             ProfileDetails.Text = clip
                 ? $"Recodificação: {codecs}\nBaixa a fonte completa. Sem capa ou legendas no recorte."
@@ -112,24 +112,36 @@ namespace AzVideoDownloader
             YtDlpOptions job = new(VideoTitleText.Text, profile, video ? videoId : null,
                 audio ? audioId : null, EmbedThumbnailCheckBox.IsChecked == true,
                 EmbedMetadataCheckBox.IsChecked == true, EmbedSubtitlesCheckBox.IsChecked == true,
-                clip ? start : null, clip ? end : null, FirefoxCookies.IsChecked == true);
+                clip ? start : null, clip ? end : null, FirefoxCookies.IsChecked == true,
+                SettingsWindow.Acceleration);
 
             using CancellationTokenSource cts = new();
             _downloadCts = cts;
             SetDownloadingState(true);
             DownloadProgressBar.Value = 0;
             ProgressPercentText.Text = "0%";
+            string processing = "Processando...";
             Progress<double> progress = new(value =>
             {
                 if (_downloadCts != cts || cts.IsCancellationRequested)
                     return;
                 DownloadProgressBar.Value = value;
-                ProgressPercentText.Text = value >= 100 ? "Processando..." : $"{value:0}%";
+                ProgressPercentText.Text = value >= 100 ? processing : $"{value:0}%";
             });
 
             try
             {
-                await VideoDownloadService.DownloadAsync(InputLink.Text.Trim(), OutputDir.Text, job, progress, cts.Token);
+                await VideoDownloadService.DownloadAsync(InputLink.Text.Trim(), OutputDir.Text, job, progress,
+                    cts.Token, encoder =>
+                    {
+                        processing = encoder switch
+                        {
+                            "h264_nvenc" => "NVIDIA NVENC",
+                            "h264_amf" => "AMD AMF",
+                            _ => "CPU"
+                        };
+                        ProgressPercentText.Text = processing;
+                    });
                 ProgressPercentText.Text = "100%";
                 ShowPopup("Download concluído com sucesso.", MessageBoxImage.Information);
             }

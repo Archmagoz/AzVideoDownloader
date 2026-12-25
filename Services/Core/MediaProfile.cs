@@ -30,6 +30,17 @@ namespace AzVideoDownloader.Services.Core
 
         internal readonly record struct CopyTracks(string? Video, string? Audio);
 
+        internal IEnumerable<string> HardwareEncoders(VideoAcceleration mode, CopyTracks copy)
+        {
+            if (Video != "libx264" || copy.Video != null)
+                yield break;
+
+            if (mode is VideoAcceleration.Auto or VideoAcceleration.Nvidia)
+                yield return "h264_nvenc";
+            if (mode is VideoAcceleration.Auto or VideoAcceleration.Amd)
+                yield return "h264_amf";
+        }
+
         internal CopyTracks SelectCopyTracks(string? video, string? audio)
         {
             bool copyVideo = Extension switch
@@ -56,7 +67,8 @@ namespace AzVideoDownloader.Services.Core
         }
 
         internal List<string> BuildArguments(YtDlpOptions job, string source, string? audio,
-            string[] subtitles, string? cover, string output, CopyTracks copy = default)
+            string[] subtitles, string? cover, string output, CopyTracks copy = default,
+            string? hardwareEncoder = null)
         {
             bool video = Video != null;
             if (video != (job.VideoId != null) || (!video && job.AudioId == null) ||
@@ -86,10 +98,20 @@ namespace AzVideoDownloader.Services.Core
             if (video)
             {
                 // Uppercase V excludes attached artwork from the main video selection.
-                args.AddRange(["-map", "0:V:0", "-c:v:0", copy.Video == null ? Video! : "copy"]);
+                string encoder = copy.Video != null ? "copy" : hardwareEncoder ?? Video!;
+                args.AddRange(["-map", "0:V:0", "-c:v:0", encoder]);
                 if (copy.Video == null && Video == "libx264")
-                    args.AddRange(["-crf", "18", "-pix_fmt", "yuv420p",
+                {
+                    args.AddRange(["-pix_fmt:v:0", "yuv420p",
                         "-filter:v:0", "pad=ceil(iw/2)*2:ceil(ih/2)*2"]);
+                    args.AddRange(encoder switch
+                    {
+                        "h264_nvenc" => ["-preset:v:0", "p5", "-rc:v:0", "constqp", "-qp:v:0", "18"],
+                        "h264_amf" => ["-quality:v:0", "quality", "-rc:v:0", "cqp",
+                            "-qp_i:v:0", "18", "-qp_p:v:0", "18", "-qp_b:v:0", "18"],
+                        _ => ["-crf:v:0", "18"]
+                    });
+                }
                 else if (copy.Video == null)
                     args.AddRange(["-crf", "28", "-b:v:0", "0", "-row-mt", "1"]);
             }

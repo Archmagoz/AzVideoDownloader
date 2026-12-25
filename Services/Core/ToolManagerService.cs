@@ -19,9 +19,6 @@ namespace AzVideoDownloader.Services.Core
 
         private const string ToolDirectoryName = "AzVideoDownloader";
 
-        // Versioned so that a new build extracts its own copies instead of reusing
-        // binaries left behind by an older one. Falls back to "default" when the
-        // assembly has no version.
         private static readonly string ToolsDirectory =
             Path.Combine(
                 Path.GetTempPath(),
@@ -39,8 +36,6 @@ namespace AzVideoDownloader.Services.Core
                 "yt-dlp"
             );
 
-        // Guards the creation of the update task so that concurrent callers
-        // never start more than one 'yt-dlp -U' process.
         private static readonly object UpdateLock = new();
         private static Task? _ytDlpUpdateTask;
 
@@ -173,8 +168,6 @@ namespace AzVideoDownloader.Services.Core
                 Task<string> stdout = process.StandardOutput.ReadToEndAsync();
                 Task<string> stderr = process.StandardError.ReadToEndAsync();
 
-                // Upper bound so a stalled connection cannot keep the update
-                // task (and anything awaiting it) pending indefinitely.
                 using CancellationTokenSource cts = new(TimeSpan.FromSeconds(90));
 
                 try
@@ -198,8 +191,6 @@ namespace AzVideoDownloader.Services.Core
             }
             finally
             {
-                // Runs on every path (success, failure, timeout) so the binary
-                // is always left in a usable state.
                 RestoreIfBroken();
                 CleanupOldFiles();
             }

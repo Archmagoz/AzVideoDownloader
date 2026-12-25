@@ -15,8 +15,6 @@ namespace AzVideoDownloader
 
         public const string AppTitle = "Az Video Downloader";
 
-        // Initialized with null! because the constructor returns early (and the app
-        // shuts down) when the bundled tools cannot be extracted.
         private readonly GetVideoInfo _videoInfoService = null!;
 
         #endregion
@@ -43,8 +41,6 @@ namespace AzVideoDownloader
             InitializeOutputProfiles();
             ResetToDefaultState();
 
-            // The bundled tools (yt-dlp, ffmpeg) must exist before the YoutubeDL instance
-            // is created. Doing this here lets extraction failures be reported in the UI.
             try
             {
                 ToolManagerService.EnsureToolsExist();
@@ -65,9 +61,6 @@ namespace AzVideoDownloader
 
             _videoInfoService = new GetVideoInfo(ytdl);
 
-            // Fire-and-forget so the update does not delay window startup. Any code
-            // that spawns yt-dlp must await ToolManagerService.YtDlpUpdateTask first,
-            // because the updater replaces yt-dlp.exe on disk.
             _ = ToolManagerService.StartYtDlpUpdateAsync();
 
             _linkDebounce = new DebouncedTrigger(LinkDebounceDelay, OnLinkDebounceElapsed);

@@ -18,7 +18,7 @@ namespace AzVideoDownloader.Services.Core
             id != null && Regex.IsMatch(id, @"\A[\w.-]+\z");
 
         internal static async Task DownloadAsync(string url, string folder, YtDlpOptions job,
-            IProgress<double> progress, CancellationToken token)
+            IProgress<double> progress, CancellationToken token, Action<string>? onVideoEncoder = null)
         {
             token.ThrowIfCancellationRequested();
             await ToolManagerService.YtDlpUpdateTask.WaitAsync(token);
@@ -67,8 +67,32 @@ namespace AzVideoDownloader.Services.Core
 
                 async Task WriteAsync(MediaProfile.CopyTracks tracks)
                 {
+                    foreach (string encoder in job.Profile.HardwareEncoders(job.Acceleration, tracks))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        try
+                        {
+                            await EncodeAsync(tracks, encoder);
+                            return;
+                        }
+                        catch (IOException ex) when (!token.IsCancellationRequested)
+                        {
+                            Debug.WriteLine($"{encoder}: {ex.Message}");
+                            File.Delete(output);
+                        }
+                    }
+
+                    token.ThrowIfCancellationRequested();
+                    await EncodeAsync(tracks, null);
+                }
+
+                async Task EncodeAsync(MediaProfile.CopyTracks tracks, string? encoder)
+                {
+                    if (job.Profile.Video != null && tracks.Video == null)
+                        onVideoEncoder?.Invoke(encoder ?? job.Profile.Video);
+
                     await RunAsync(ToolManagerService.FfmpegPath, work,
-                        job.Profile.BuildArguments(job, primary, audio, subtitles, cover, output, tracks), token);
+                        job.Profile.BuildArguments(job, primary, audio, subtitles, cover, output, tracks, encoder), token);
                     string report = await RunAsync(ToolManagerService.FfprobePath, work,
                         ["-v", "error", "-show_streams", "-show_format", "-of", "json", output], token);
                     Verify(report, job, subtitles.Length, tracks);

@@ -80,6 +80,25 @@
                 </Grid>
             </materialDesign:Card>
 
+            <materialDesign:Card Padding="16" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Aceleração de hardware"
+                               Style="{StaticResource AppBodyText}"/>
+                    <ComboBox x:Name="AccelerationSelector"
+                              AutomationProperties.Name="Aceleração de hardware"
+                              Margin="0,8,0,8"
+                              SelectedValuePath="Tag"
+                              SelectionChanged="AccelerationSelector_SelectionChanged">
+                        <ComboBoxItem Tag="Cpu">Desativada (CPU)</ComboBoxItem>
+                        <ComboBoxItem Tag="Auto">Automática (NVIDIA ou AMD)</ComboBoxItem>
+                        <ComboBoxItem Tag="Nvidia">NVIDIA NVENC</ComboBoxItem>
+                        <ComboBoxItem Tag="Amd">AMD AMF</ComboBoxItem>
+                    </ComboBox>
+                    <TextBlock Text="Só para conversão em H.264. Faixas compatíveis são copiadas. Se a GPU falhar, o app usa a CPU."
+                               Style="{StaticResource AppCaptionText}"/>
+                </StackPanel>
+            </materialDesign:Card>
+
             <Button Content="FECHAR"
                     HorizontalAlignment="Right"
                     Margin="0,24,0,0"

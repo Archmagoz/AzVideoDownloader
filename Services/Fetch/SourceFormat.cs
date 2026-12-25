@@ -2,12 +2,6 @@ using YoutubeDLSharp.Metadata;
 
 namespace AzVideoDownloader.Services.Fetch
 {
-    /// <summary>
-    /// Provides a display-friendly representation of a yt-dlp format while
-    /// preserving the original <see cref="FormatData"/> for later processing.
-    /// The UI binds to <see cref="Display"/>; the download logic reads the
-    /// underlying format through <see cref="Source"/> or <see cref="FormatId"/>.
-    /// </summary>
     public sealed class SourceFormat(FormatData source, string display)
     {
         #region Fields
@@ -52,11 +46,6 @@ namespace AzVideoDownloader.Services.Fetch
 
         #region Private Methods
 
-        /// <summary>
-        /// Formats a byte count as a human-readable megabyte value (1 MiB = 1024 * 1024 bytes).
-        /// Returns a placeholder when the size is unknown or zero. The exact file size is
-        /// preferred by the callers, with the extractor's estimate as a fallback.
-        /// </summary>
         private static string FormatSize(long? bytes)
         {
             if (bytes is null or 0)

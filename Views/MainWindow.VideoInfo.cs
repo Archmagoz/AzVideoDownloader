@@ -6,34 +6,21 @@ using AzVideoDownloader.Services.Fetch;
 
 namespace AzVideoDownloader
 {
-    /// <summary>
-    /// Video metadata workflow: fetching info and thumbnail, applying them to the UI
-    /// and showing the details of the selected video format.
-    /// </summary>
     public partial class MainWindow
     {
         #region Fields
 
-        // Cancels a metadata request when a newer request supersedes it.
         private CancellationTokenSource? _fetchCts;
 
-        // Duration of the current video, used for bitrate estimation and range validation.
-        // Null when unknown or when no video is loaded.
         private double? _currentVideoDurationSeconds;
 
         #endregion
 
         #region Private Methods
 
-        /// <summary>
-        /// Fetches video metadata and thumbnail, then updates the UI.
-        /// Only the most recent request is allowed to update the UI: every await is
-        /// followed by a cancellation check so a superseded request exits silently.
-        /// </summary>
         private async Task FetchVideoInfoAsync(string url)
         {
             _fetchCts?.Cancel();
-
 
             using CancellationTokenSource cts = new();
             _fetchCts = cts;
@@ -44,7 +31,6 @@ namespace AzVideoDownloader
             {
                 VideoInfoResult? info = await _videoInfoService.FetchAsync(url, FirefoxCookies.IsChecked == true, cts.Token);
 
-                // Superseded while awaiting: the newer request owns the UI now.
                 if (cts.IsCancellationRequested)
                     return;
 
@@ -55,7 +41,6 @@ namespace AzVideoDownloader
                     return;
                 }
 
-                // Text details and formats are shown first; the thumbnail may arrive later.
                 ApplyVideoInfo(info);
 
                 System.Windows.Media.Imaging.BitmapImage? thumbnail = await GetVideoThumbnail.LoadAsync(info.ThumbnailUrl);
@@ -92,10 +77,6 @@ namespace AzVideoDownloader
             }
         }
 
-        /// <summary>
-        /// Shows the fetched metadata and available formats, and resets the partial
-        /// download range to the full video (0 to duration, or 0 to 0 when unknown).
-        /// </summary>
         private void ApplyVideoInfo(VideoInfoResult info)
         {
             _currentVideoDurationSeconds = info.DurationSeconds;
@@ -152,9 +133,6 @@ namespace AzVideoDownloader
             }
         }
 
-        /// <summary>
-        /// Resets the video information panel to its default state.
-        /// </summary>
         private void ResetToDefaultState()
         {
             ProgressPercentText.Text = "0%";
@@ -186,9 +164,6 @@ namespace AzVideoDownloader
             DownloadButton.IsEnabled = false;
         }
 
-        /// <summary>
-        /// Updates the format details panel when the selected video format changes.
-        /// </summary>
         private void VideoFormatListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (VideoFormatListBox.SelectedItem is not SourceFormat item)
@@ -212,7 +187,6 @@ namespace AzVideoDownloader
                     ? $"{format.Width}x{format.Height}"
                     : "—";
 
-            // Fall back to the extractor's estimate when the exact size is not reported.
             long? sizeBytes = format.FileSize ?? format.ApproximateFileSize;
 
             VideoSizeText.Text =
@@ -220,7 +194,6 @@ namespace AzVideoDownloader
                     ? $"{sizeBytes.Value / 1024.0 / 1024.0:0.#} MiB"
                     : "—";
 
-            // Estimated from the format's size and the video duration, hence "(aprox.)".
             VideoBitrateText.Text =
                 sizeBytes.HasValue && _currentVideoDurationSeconds is > 0
                     ? $"{sizeBytes.Value * 8 / _currentVideoDurationSeconds.Value / 1000:0} kbps (aprox.)"

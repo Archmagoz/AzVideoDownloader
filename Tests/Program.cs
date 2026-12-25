@@ -49,7 +49,7 @@ try
     using System.Net.Sockets.TcpListener listener = new(System.Net.IPAddress.Loopback, 0);
     listener.Start();
     byte[] bytes = File.ReadAllBytes(Path.Combine(work, "source.mp4"));
-    using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+    using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
     Task server = Task.Run(async () =>
     {
         while (!timeout.IsCancellationRequested)
@@ -64,8 +64,35 @@ try
         }
     });
     YtDlpOptions combined = new("Local ç 100%", MediaProfile.Profiles[0], "mp4", "mp4", false, true, false, null, null);
-    await VideoDownloadService.DownloadAsync($"http://{listener.LocalEndpoint}/fixture.mp4",
-        work, combined, new Progress<double>(), timeout.Token);
+    string url = $"http://{listener.LocalEndpoint}/fixture.mp4";
+    List<string> attempts = [];
+    await VideoDownloadService.DownloadAsync(url, work, combined with { Acceleration = VideoAcceleration.Auto },
+        new Progress<double>(), timeout.Token, attempts.Add);
+    if (attempts.Count != 0)
+        throw new Exception("Stream copy must bypass GPU encoding.");
+
+    if (!combined.Profile.HardwareEncoders(VideoAcceleration.Auto, default).SequenceEqual(["h264_nvenc", "h264_amf"]) ||
+        MediaProfile.Profiles.Any(p => p.Video != "libx264" && p.HardwareEncoders(VideoAcceleration.Auto, default).Any()))
+        throw new Exception("Unexpected hardware encoder selection.");
+
+    foreach (VideoAcceleration mode in Enum.GetValues<VideoAcceleration>())
+    {
+        attempts.Clear();
+        YtDlpOptions clipJob = combined with { Title = mode.ToString(), Start = 1, End = 2, Acceleration = mode };
+        await VideoDownloadService.DownloadAsync(url, work, clipJob, new Progress<double>(), timeout.Token, attempts.Add);
+        string[] expected = mode switch
+        {
+            VideoAcceleration.Cpu => ["libx264"],
+            VideoAcceleration.Nvidia => ["h264_nvenc", "libx264"],
+            VideoAcceleration.Amd => ["h264_amf", "libx264"],
+            VideoAcceleration.Auto => ["h264_nvenc", "h264_amf", "libx264"],
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+        if (attempts.Count == 0 || !attempts.SequenceEqual(expected.Take(attempts.Count)))
+            throw new Exception($"Unexpected encoder order for {mode}");
+        Encode("-xerror", "-i", $"{mode}.mp4", "-f", "null", "-");
+        Console.WriteLine($"{mode} -> {string.Join(" -> ", attempts)}");
+    }
     try
     {
         await VideoDownloadService.DownloadAsync("http://127.0.0.1/", work, combined,
