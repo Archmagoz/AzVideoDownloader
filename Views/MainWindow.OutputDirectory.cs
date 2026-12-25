@@ -1,10 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-
-using Microsoft.Win32;
-
 using AzVideoDownloader.Helpers;
+using Microsoft.Win32;
 
 namespace AzVideoDownloader
 {
@@ -15,6 +13,8 @@ namespace AzVideoDownloader
     /// </summary>
     public partial class MainWindow
     {
+        #region Fields
+
         // Maximum number of output directories retained in history.
         private const int MaxRecentOutputDirectories = 5;
 
@@ -22,9 +22,13 @@ namespace AzVideoDownloader
         // Safe because '|' is not a valid character in Windows paths.
         private const char RecentDirectoriesSeparator = '|';
 
+        #endregion
+
+        #region Private Methods
+
         private void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFolderDialog
+            OpenFolderDialog dialog = new()
             {
                 Title = "Selecionar pasta de saída",
                 Multiselect = false
@@ -56,7 +60,7 @@ namespace AzVideoDownloader
             if (OutputDir.SelectedItem is not string directory)
                 return;
 
-            var directories = MoveToFront(GetRecentOutputDirectories(), directory);
+            List<string> directories = MoveToFront(GetRecentOutputDirectories(), directory);
             SaveRecentOutputDirectories(directories);
 
             // Rebuild the ComboBox only when the order is out of sync with the history.
@@ -73,7 +77,7 @@ namespace AzVideoDownloader
         /// </summary>
         private void AddRecentOutputDirectory(string directory)
         {
-            var directories = MoveToFront(GetRecentOutputDirectories(), directory);
+            List<string> directories = MoveToFront(GetRecentOutputDirectories(), directory);
 
             if (directories.Count > MaxRecentOutputDirectories)
                 directories.RemoveRange(
@@ -90,7 +94,7 @@ namespace AzVideoDownloader
         /// </summary>
         private void LoadRecentOutputDirectories()
         {
-            var directories = GetRecentOutputDirectories()
+            List<string> directories = GetRecentOutputDirectories()
                 .Where(Directory.Exists)
                 .ToList();
 
@@ -107,7 +111,7 @@ namespace AzVideoDownloader
         /// </summary>
         private static List<string> GetRecentOutputDirectories()
         {
-            var stored = Properties.Settings.Default.RecentOutputDirectories;
+            string stored = Properties.Settings.Default.RecentOutputDirectories;
 
             if (string.IsNullOrWhiteSpace(stored))
                 return [];
@@ -121,8 +125,11 @@ namespace AzVideoDownloader
 
         private static void SaveRecentOutputDirectories(IEnumerable<string> directories)
         {
-            Properties.Settings.Default.RecentOutputDirectories =
-                string.Join(RecentDirectoriesSeparator, directories);
+            string history = string.Join(RecentDirectoriesSeparator, directories);
+            if (history == Properties.Settings.Default.RecentOutputDirectories)
+                return;
+
+            Properties.Settings.Default.RecentOutputDirectories = history;
             Properties.Settings.Default.Save();
         }
 
@@ -130,7 +137,7 @@ namespace AzVideoDownloader
         {
             OutputDir.Items.Clear();
 
-            foreach (var directory in directories)
+            foreach (string directory in directories)
                 OutputDir.Items.Add(directory);
         }
 
@@ -145,5 +152,7 @@ namespace AzVideoDownloader
 
             return directories;
         }
+
+        #endregion
     }
 }

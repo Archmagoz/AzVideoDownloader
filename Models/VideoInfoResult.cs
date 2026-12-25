@@ -5,7 +5,7 @@ namespace AzVideoDownloader.Models
     /// <summary>
     /// Video metadata and available formats, as consumed by the UI.
     /// The metadata fields are plain values; each format is wrapped in
-    /// <see cref="GetAVFormatList"/>, which still exposes the underlying yt-dlp format
+    /// <see cref="SourceFormat"/>, which still exposes the underlying yt-dlp format
     /// through its <c>Source</c> property.
     /// </summary>
     public sealed class VideoInfoResult
@@ -21,7 +21,7 @@ namespace AzVideoDownloader.Models
         public string? ThumbnailUrl { get; init; }
 
         // Empty (never null) when no formats of that kind are available.
-        public List<GetAVFormatList> VideoFormats { get; init; } = [];
-        public List<GetAVFormatList> AudioFormats { get; init; } = [];
+        public List<SourceFormat> VideoFormats { get; init; } = [];
+        public List<SourceFormat> AudioFormats { get; init; } = [];
     }
 }

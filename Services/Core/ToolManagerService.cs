@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
@@ -15,6 +15,8 @@ namespace AzVideoDownloader.Services.Core
     /// </summary>
     public static class ToolManagerService
     {
+        #region Fields
+
         private const string ToolDirectoryName = "AzVideoDownloader";
 
         // Versioned so that a new build extracts its own copies instead of reusing
@@ -64,6 +66,10 @@ namespace AzVideoDownloader.Services.Core
         public static Task YtDlpUpdateTask =>
             _ytDlpUpdateTask ?? Task.CompletedTask;
 
+        #endregion
+
+        #region Public Methods
+
         /// <summary>
         /// Ensures that all bundled external tools are extracted to their target
         /// directories. Files that already exist are not overwritten.
@@ -100,7 +106,7 @@ namespace AzVideoDownloader.Services.Core
         /// This method never throws: if the update fails (offline, timeout,
         /// blocked by antivirus), the application keeps using the current binary.
         /// </summary>
-        public static Task StartYtDlpUpdate()
+        public static Task StartYtDlpUpdateAsync()
         {
             lock (UpdateLock)
             {
@@ -108,28 +114,9 @@ namespace AzVideoDownloader.Services.Core
             }
         }
 
-        /// <summary>
-        /// Creates the common yt-dlp options used by both metadata extraction
-        /// and media downloads.
-        ///
-        /// The options configure:
-        ///
-        /// - Deno as the JavaScript runtime used by yt-dlp to solve
-        ///   JavaScript-based challenges.
-        /// - The YouTube web_embedded player client (in addition to the default
-        ///   clients) to improve compatibility with videos that expose additional
-        ///   audio tracks through different player clients.
-        /// - Firefox cookies to allow yt-dlp to reuse the user's authenticated
-        ///   browser session when accessing content that requires it. Requires
-        ///   Firefox to be installed with a profile.
-        /// - A higher number of concurrent fragments to improve download speed.
-        ///
-        /// These options are added as custom options because YoutubeDLSharp's
-        /// OptionSet does not expose strongly typed properties for them.
-        /// </summary>
-        public static OptionSet CreateOverrideOptions()
+        public static OptionSet CreateOverrideOptions(bool useFirefox)
         {
-            var options = new OptionSet();
+            OptionSet options = new();
 
             options.AddCustomOption<string>(
                 "--js-runtimes",
@@ -139,9 +126,11 @@ namespace AzVideoDownloader.Services.Core
                 "--extractor-args",
                 "youtube:player-client=default,web_embedded");
 
-            options.AddCustomOption<string>(
-                "--cookies-from-browser",
-                "firefox");
+            if (useFirefox)
+                options.AddCustomOption<string>("--cookies-from-browser", "firefox");
+
+            options.IgnoreConfig = true;
+            options.NoPlaylist = true;
 
             options.AddCustomOption<int>(
                 "--concurrent-fragments",
@@ -149,6 +138,10 @@ namespace AzVideoDownloader.Services.Core
 
             return options;
         }
+
+        #endregion
+
+        #region Private Methods
 
         /// <summary>
         /// Runs 'yt-dlp -U' and waits for it to exit, bounded by a timeout.
@@ -159,10 +152,10 @@ namespace AzVideoDownloader.Services.Core
         {
             try
             {
-                var psi = new ProcessStartInfo
+                ProcessStartInfo psi = new()
                 {
                     FileName = YtDlpPath,
-                    Arguments = "-U",
+                    Arguments = "--ignore-config -U",
                     WorkingDirectory = YtDlpDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -170,19 +163,19 @@ namespace AzVideoDownloader.Services.Core
                     RedirectStandardError = true
                 };
 
-                using var process = Process.Start(psi);
+                using Process? process = Process.Start(psi);
 
                 if (process is null)
                     return;
 
                 // Both streams must be drained concurrently with the wait,
                 // otherwise a full pipe buffer can deadlock the child process.
-                var stdout = process.StandardOutput.ReadToEndAsync();
-                var stderr = process.StandardError.ReadToEndAsync();
+                Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderr = process.StandardError.ReadToEndAsync();
 
                 // Upper bound so a stalled connection cannot keep the update
                 // task (and anything awaiting it) pending indefinitely.
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                using CancellationTokenSource cts = new(TimeSpan.FromSeconds(90));
 
                 try
                 {
@@ -221,7 +214,7 @@ namespace AzVideoDownloader.Services.Core
         {
             try
             {
-                var info = new FileInfo(YtDlpPath);
+                FileInfo info = new(YtDlpPath);
 
                 // The real binary is tens of MB; anything under 1 MB is a
                 // truncated or corrupted file.
@@ -248,11 +241,11 @@ namespace AzVideoDownloader.Services.Core
         /// </summary>
         private static void CleanupOldFiles()
         {
-            foreach (var pattern in new[] { "*.old", "*.new" })
+            foreach (string? pattern in new[] { "*.old", "*.new" })
             {
                 try
                 {
-                    foreach (var file in Directory.EnumerateFiles(YtDlpDirectory, pattern))
+                    foreach (string file in Directory.EnumerateFiles(YtDlpDirectory, pattern))
                         File.Delete(file);
                 }
                 catch
@@ -275,20 +268,22 @@ namespace AzVideoDownloader.Services.Core
             if (File.Exists(destination))
                 return;
 
-            var assembly = Assembly.GetExecutingAssembly();
+            Assembly assembly = Assembly.GetExecutingAssembly();
 
-            using var stream = assembly.GetManifestResourceStream(resourceName) ??
+            using Stream stream = assembly.GetManifestResourceStream(resourceName) ??
                 throw new FileNotFoundException($"Embedded resource not found: {resourceName}");
 
-            var tempFile = destination + ".tmp";
+            string tempFile = destination + ".tmp";
 
             // Scoped so the handle is closed before the move below.
-            using (var file = File.Create(tempFile))
+            using (FileStream file = File.Create(tempFile))
             {
                 stream.CopyTo(file);
             }
 
             File.Move(tempFile, destination, overwrite: true);
         }
+
+        #endregion
     }
 }

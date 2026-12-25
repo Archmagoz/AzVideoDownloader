@@ -1,300 +1,176 @@
-using YoutubeDLSharp;
-using YoutubeDLSharp.Options;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using AzVideoDownloader.Helpers;
 using AzVideoDownloader.Models;
-using AzVideoDownloader.Services.Fetch;
 
 namespace AzVideoDownloader.Services.Core
 {
-    /// <summary>
-    /// Downloads media using the selected formats and options, and reports
-    /// download progress to the caller.
-    /// Configures the <see cref="YoutubeDL"/> instance it is given (output folder and file
-    /// template) before every run, so that instance must not be used by two downloads at once.
-    /// </summary>
-    public class VideoDownloadService(YoutubeDL ytdl)
+    internal static class VideoDownloadService
     {
-        // Fallback used when no video format is selected: best MP4 video plus M4A audio,
-        // or a single pre-merged MP4 stream when separate streams are not available.
-        private const string DefaultFormatSelector =
-            "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]";
+        #region Internal Methods
 
-        // Used when the user did not rename the file: yt-dlp applies its own
-        // file name sanitization to the video title.
-        private const string DefaultOutputFileTemplate = "%(title)s.%(ext)s";
+        internal static bool IsSupportedId(string? id) =>
+            id != null && Regex.IsMatch(id, @"\A[\w.-]+\z");
 
-        private readonly YoutubeDL _ytdl = ytdl;
-
-        /// <summary>
-        /// Runs a video or audio-only download, depending on <see cref="YtDlpOptions.AudioOnly"/>.
-        /// In audio-only mode the <paramref name="video"/> and <paramref name="audio"/>
-        /// selections are ignored: yt-dlp picks the source stream and converts it to
-        /// <see cref="YtDlpOptions.AudioFormat"/>.
-        /// </summary>
-        /// <remarks>
-        /// Waits for the background yt-dlp self-update to finish before starting, since the
-        /// updater replaces yt-dlp.exe on disk.
-        /// Cancelling <paramref name="cancellationToken"/> terminates the yt-dlp process.
-        /// This may surface as an <see cref="OperationCanceledException"/> or as an unsuccessful
-        /// result, so callers should handle both.
-        /// </remarks>
-        /// <returns>The yt-dlp run result; on success, its data holds the output file path.</returns>
-        public async Task<RunResult<string>> DownloadAsync(
-            string url,
-            string outputFolder,
-            GetAVFormatList? video,
-            GetAVFormatList? audio,
-            YtDlpOptions options,
-            IProgress<DownloadProgress>? progress = null,
-            CancellationToken cancellationToken = default)
+        internal static async Task DownloadAsync(string url, string folder, YtDlpOptions job,
+            IProgress<double> progress, CancellationToken token)
         {
-            // No yt-dlp process may be spawned while the self-update is swapping the
-            // executable. The update task never faults; the token only lets the caller
-            // abandon the wait.
-            await ToolManagerService.YtDlpUpdateTask.WaitAsync(cancellationToken);
+            token.ThrowIfCancellationRequested();
+            await ToolManagerService.YtDlpUpdateTask.WaitAsync(token);
+            string name = FileNameSanitizer.Sanitize(job.Title);
+            if (name.Length == 0)
+                name = "download";
+            string directory = Directory.CreateDirectory(folder).FullName;
+            string destination = Path.Combine(directory, $"{name}.{job.Profile.Extension}");
+            if (File.Exists(destination))
+                throw new IOException("O arquivo já existe. Edite o título ou escolha outra pasta.");
 
-            // Both settings persist on the shared instance, so they are reapplied on every run.
-            _ytdl.OutputFolder = outputFolder;
-            _ytdl.OutputFileTemplate = BuildOutputFileTemplate(options);
-
-            var overrideOptions = BuildOverrideOptions(options);
-
-            if (options.AudioOnly)
+            // Stage on the destination volume so publication is a single non-overwriting move.
+            string work = Directory.CreateDirectory(Path.Combine(directory, $".az-{Guid.NewGuid():N}")).FullName;
+            try
             {
-                var audioFormat = ToAudioConversionFormat(options.AudioFormat);
+                bool separate = job.VideoId != null && job.AudioId != null && job.VideoId != job.AudioId;
+                string primary = await FetchAsync(job.VideoId ?? job.AudioId!, "source", true);
+                string? audio = separate ? await FetchAsync(job.AudioId!, "audio", false) : null;
+                string[] subtitles = Directory.GetFiles(work, "source.*.vtt");
+                string? cover = Directory.GetFiles(work, "source.jpg").SingleOrDefault();
+                string output = Path.Combine(work, $"result.{job.Profile.Extension}");
+                progress.Report(100);
+                await RunAsync(ToolManagerService.FfmpegPath, work,
+                    job.Profile.BuildArguments(job, primary, audio, subtitles, cover, output), token);
+                string report = await RunAsync(ToolManagerService.FfprobePath, work,
+                    ["-v", "error", "-show_streams", "-show_format", "-of", "json", output], token);
+                Verify(report, job, subtitles.Length);
+                token.ThrowIfCancellationRequested();
+                File.Move(output, destination);
 
-                return await _ytdl.RunAudioDownload(
-                    url,
-                    audioFormat,
-                    ct: cancellationToken,
-                    progress: progress,
-                    overrideOptions: overrideOptions);
+                async Task<string> FetchAsync(string id, string stem, bool first)
+                {
+                    if (!IsSupportedId(id))
+                        throw new InvalidDataException("Identificador de formato inválido.");
+
+                    List<string> args =
+                    [
+                        "--ignore-config", "--no-playlist", "--no-simulate", "--abort-on-unavailable-fragments",
+                        "--ffmpeg-location", ToolManagerService.FfmpegPath,
+                        "--js-runtimes", $"deno:{ToolManagerService.DenoPath}",
+                        "--extractor-args", "youtube:player-client=default,web_embedded",
+                        "--concurrent-fragments", "8", "--newline", "--progress",
+                        "--progress-template", "download:az=%(progress._percent_str)s",
+                        "--print", "after_move:filepath", "--encoding", "utf-8",
+                        "-f", id, "-o", $"{stem}.%(ext)s"
+                    ];
+                    if (job.UseFirefox)
+                        args.AddRange(["--cookies-from-browser", "firefox"]);
+                    if (first && job.Cover)
+                        args.AddRange(["--write-thumbnail", "--convert-thumbnails", "jpg"]);
+                    if (first && job.Subtitles)
+                        args.AddRange(["--write-subs", "--sub-langs", "all,-live_chat", "--convert-subs", "vtt"]);
+                    args.AddRange(["--", url]);
+                    string result = await RunAsync(ToolManagerService.YtDlpPath, work, args, token, percent =>
+                        progress.Report(separate ? (first ? 0 : 50) + percent / 2 : percent));
+                    return result.Trim().Split('\n')[^1].Trim();
+                }
             }
-
-            var format = BuildVideoFormatSelector(video, audio, options);
-
-            // Unspecified (default) leaves the merge container to yt-dlp.
-            var mergeFormat = options.MergeAudioVideo
-                ? ToMergeFormat(options.EffectiveContainer)
-                : default;
-
-            return await _ytdl.RunVideoDownload(
-                url,
-                format,
-                mergeFormat: mergeFormat,
-                ct: cancellationToken,
-                progress: progress,
-                overrideOptions: overrideOptions);
-        }
-
-        /// <summary>
-        /// Builds the yt-dlp output template. A user-defined name is sanitized again here
-        /// (the operation is idempotent) so the service never trusts the UI layer.
-        /// The extension is always left to yt-dlp, so thumbnails, subtitles and
-        /// post-processed files keep a consistent base name.
-        /// </summary>
-        private static string BuildOutputFileTemplate(YtDlpOptions options)
-        {
-            var fileName = FileNameSanitizer.Sanitize(options.OutputFileName);
-
-            if (fileName.Length == 0)
-                return DefaultOutputFileTemplate;
-
-            // "%" starts a yt-dlp template field, so literal percent signs must be escaped.
-            return $"{fileName.Replace("%", "%%")}.%(ext)s";
-        }
-
-        /// <summary>
-        /// Resolves the video format selector from the selected video and
-        /// audio formats.
-        ///
-        /// When no video format is selected, the default selector is used.
-        /// When merging is disabled, only the selected video format is used
-        /// (the audio selection is ignored and the result may have no audio).
-        /// When merging is enabled, the selected audio format is combined
-        /// with the video format when available; otherwise yt-dlp selects
-        /// the best available audio stream ("ba").
-        /// </summary>
-        private static string BuildVideoFormatSelector(
-            GetAVFormatList? video,
-            GetAVFormatList? audio,
-            YtDlpOptions options)
-        {
-            if (video is null)
-                return DefaultFormatSelector;
-
-            if (!options.MergeAudioVideo)
-                return video.Source.FormatId;
-
-            if (audio is not null)
-                return $"{video.Source.FormatId}+{audio.Source.FormatId}";
-
-            return $"{video.Source.FormatId}+ba";
-        }
-
-        /// <summary>
-        /// Converts a UI audio format label to the corresponding
-        /// YoutubeDLSharp <see cref="AudioConversionFormat"/> value.
-        /// Falls back to the enum default when no matching value exists.
-        /// </summary>
-        private static AudioConversionFormat ToAudioConversionFormat(
-            string uiLabel)
-        {
-            var mapped = YtDlpAudioFormats.ToAudioFormatArg(uiLabel);
-
-            // Enum member names are PascalCase (e.g. "vorbis" -> "Vorbis").
-            var pascalCase = char.ToUpperInvariant(mapped[0]) + mapped[1..];
-
-            return Enum.TryParse<AudioConversionFormat>(
-                pascalCase,
-                ignoreCase: true,
-                out var parsed)
-                ? parsed
-                : default;
-        }
-
-        /// <summary>
-        /// Converts an output container extension to the corresponding
-        /// YoutubeDLSharp <see cref="DownloadMergeFormat"/> value.
-        /// Falls back to the enum default when no matching value exists, which leaves
-        /// the merge container to yt-dlp.
-        /// </summary>
-        private static DownloadMergeFormat ToMergeFormat(
-            string containerExtension)
-        {
-            if (string.IsNullOrWhiteSpace(containerExtension))
-                return default;
-
-            var pascalCase =
-                char.ToUpperInvariant(containerExtension[0]) +
-                containerExtension[1..].ToLowerInvariant();
-
-            return Enum.TryParse<DownloadMergeFormat>(
-                pascalCase,
-                ignoreCase: true,
-                out var parsed)
-                ? parsed
-                : default;
-        }
-
-        /// <summary>
-        /// Builds the yt-dlp options for the current download.
-        /// Includes the application-wide tool configuration, post-processing options,
-        /// and any download-range options selected by the user.
-        /// </summary>
-        private static OptionSet BuildOverrideOptions(YtDlpOptions options)
-        {
-            var overrideOptions = ToolManagerService.CreateOverrideOptions();
-
-            ConfigurePostProcessingOptions(overrideOptions, options);
-            ConfigureDownloadRangeOptions(overrideOptions, options);
-
-            return overrideOptions;
-        }
-
-        /// <summary>
-        /// Applies thumbnail, metadata, subtitle, and remux options
-        /// to the yt-dlp option set.
-        /// </summary>
-        private static void ConfigurePostProcessingOptions(
-            OptionSet overrideOptions,
-            YtDlpOptions options)
-        {
-            // The thumbnail is skipped for audio formats that cannot carry embedded artwork.
-            overrideOptions.EmbedThumbnail =
-                options.EmbedThumbnail &&
-                (!options.AudioOnly ||
-                 YtDlpAudioFormats.SupportsEmbeddedThumbnail(options.AudioFormat));
-
-            overrideOptions.EmbedMetadata = options.EmbedMetadata;
-
-            ConfigureSubtitleOptions(overrideOptions, options);
-            ConfigureRemuxOptions(overrideOptions, options);
-        }
-
-        /// <summary>
-        /// Configures the optional time range used to download only a portion
-        /// of the source media. Does nothing unless partial download is enabled
-        /// and both bounds are set.
-        /// </summary>
-        private static void ConfigureDownloadRangeOptions(
-            OptionSet overrideOptions,
-            YtDlpOptions options)
-        {
-            if (!options.DownloadPartial ||
-                !options.DownloadStartSeconds.HasValue ||
-                !options.DownloadEndSeconds.HasValue)
+            finally
             {
-                return;
+                try { Directory.Delete(work, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Debug.WriteLine(ex);
+                }
             }
-
-            var start = FormatTimestamp(options.DownloadStartSeconds.Value);
-            var end = FormatTimestamp(options.DownloadEndSeconds.Value);
-
-            // The leading "*" makes yt-dlp interpret the value as a time range
-            // instead of a chapter name pattern.
-            overrideOptions.AddCustomOption<string>(
-                "--download-sections",
-                $"*{start}-{end}");
         }
 
-        /// <summary>
-        /// Converts a duration in seconds to the timestamp format expected by yt-dlp
-        /// (<c>mm:ss</c>, or <c>hh:mm:ss</c> from one hour on). Fractional seconds are dropped.
-        /// The hours component is not capped at 23, so durations of 24 hours or more are preserved.
-        /// </summary>
-        private static string FormatTimestamp(double seconds)
+        internal static void Verify(string report, YtDlpOptions job, int subtitles)
         {
-            var duration = TimeSpan.FromSeconds(seconds);
-
-            // TimeSpan.Hours is only the 0-23 hours component of the day, so the total
-            // must be read from TotalHours to avoid wrapping at 24 hours.
-            var totalHours = (int)duration.TotalHours;
-
-            return totalHours >= 1
-                ? $"{totalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}"
-                : $"{duration.Minutes:00}:{duration.Seconds:00}";
-        }
-
-        /// <summary>
-        /// Configures subtitle download and embedding for video downloads.
-        /// Uses all available languages when no language filter is set.
-        /// </summary>
-        private static void ConfigureSubtitleOptions(
-            OptionSet overrideOptions,
-            YtDlpOptions options)
-        {
-            if (options.AudioOnly || !options.EmbedSubtitles)
-                return;
-
-            overrideOptions.WriteSubs = true;
-            overrideOptions.EmbedSubs = true;
-            overrideOptions.SubLangs =
-                string.IsNullOrWhiteSpace(options.SubtitleLangs)
-                    ? "all"
-                    : options.SubtitleLangs;
-        }
-
-        /// <summary>
-        /// Configures video remuxing when the requested output container
-        /// differs from the source container and no separate audio merge
-        /// is being performed.
-        /// </summary>
-        private static void ConfigureRemuxOptions(
-            OptionSet overrideOptions,
-            YtDlpOptions options)
-        {
-            // With a merge, the output container is already set through the merge format
-            // (see DownloadAsync), so a separate remux step would be redundant.
-            if (options.AudioOnly ||
-                !options.ChangeExtension ||
-                options.MergeAudioVideo)
+            using JsonDocument json = JsonDocument.Parse(report);
+            JsonElement[] streams = json.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+            string[] formats = json.RootElement.GetProperty("format").GetProperty("format_name").GetString()!.Split(',');
+            string muxer = job.Profile.Extension switch
             {
-                return;
-            }
+                "mkv" => "matroska",
+                "opus" => "ogg",
+                _ => job.Profile.Extension
+            };
+            string ExpectedCodec(string? encoder) => encoder switch
+            {
+                "libx264" => "h264",
+                "libvpx-vp9" => "vp9",
+                "libopus" => "opus",
+                "libvorbis" => "vorbis",
+                "libmp3lame" => "mp3",
+                "srt" => "subrip",
+                _ => encoder ?? ""
+            };
+            bool Matches(string type, string? encoder) => streams
+                .Where(s => s.GetProperty("codec_type").GetString() == type &&
+                    s.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 0)
+                .All(s => s.GetProperty("codec_name").GetString() == ExpectedCodec(encoder));
 
-            overrideOptions.RemuxVideo = options.TargetContainer;
+            if (!formats.Contains(muxer) || !Matches("audio", job.Profile.Audio) ||
+                !Matches("video", job.Profile.Video) || !Matches("subtitle", job.Profile.Subtitle))
+                throw new InvalidDataException("O contêiner ou codec gerado não corresponde ao perfil.");
+
+            int Count(string type) => streams.Count(s => s.GetProperty("codec_type").GetString() == type);
+            int covers = streams.Count(s => s.GetProperty("disposition").GetProperty("attached_pic").GetInt32() == 1);
+            if (Count("video") - covers != (job.VideoId == null ? 0 : 1) ||
+                Count("audio") != (job.AudioId == null ? 0 : 1) ||
+                Count("subtitle") != subtitles || covers != (job.Cover ? 1 : 0))
+                throw new InvalidDataException("As faixas geradas não correspondem à seleção.");
         }
+
+        #endregion
+
+        #region Private Methods
+
+        private static async Task<string> RunAsync(string path, string work, List<string> args,
+            CancellationToken token, Action<double>? progress = null)
+        {
+            token.ThrowIfCancellationRequested();
+            ProcessStartInfo start = new(path)
+            {
+                WorkingDirectory = work,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            foreach (string argument in args)
+                start.ArgumentList.Add(argument);
+
+            using Process process = Process.Start(start) ?? throw new IOException(path);
+            using CancellationTokenRegistration registration = token.Register(() =>
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { }
+            });
+
+            Task<string> errors = process.StandardError.ReadToEndAsync();
+            StringBuilder output = new();
+            while (await process.StandardOutput.ReadLineAsync() is string line)
+            {
+                if (line.StartsWith("az=") && double.TryParse(line[3..].TrimEnd('%'),
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out double percent))
+                    progress?.Invoke(Math.Clamp(percent, 0, 99));
+                else
+                    output.AppendLine(line);
+            }
+            await process.WaitForExitAsync();
+            string error = await errors;
+            token.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0)
+                throw new IOException($"{Path.GetFileName(path)} ({process.ExitCode})\n{error.Trim()}");
+            return output.ToString();
+        }
+
+        #endregion
     }
 }

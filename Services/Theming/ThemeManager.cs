@@ -1,5 +1,5 @@
-using Microsoft.Win32;
 using MaterialDesignThemes.Wpf;
+using Microsoft.Win32;
 
 namespace AzVideoDownloader.Services.Theming
 {
@@ -12,12 +12,8 @@ namespace AzVideoDownloader.Services.Theming
     /// </summary>
     public static class ThemeManager
     {
-        public enum ThemeMode
-        {
-            System,
-            Light,
-            Dark
-        }
+        #region Fields
+
 
         /// <summary>
         /// Gets the theme mode persisted in application settings.
@@ -52,6 +48,10 @@ namespace AzVideoDownloader.Services.Theming
                     : ThemeMode.Light
                 : SavedThemeMode;
 
+        #endregion
+
+        #region Public Methods
+
         /// <summary>
         /// Applies the theme mode currently persisted in application settings.
         /// </summary>
@@ -79,12 +79,16 @@ namespace AzVideoDownloader.Services.Theming
         /// </summary>
         public static bool IsWindowsDarkMode()
         {
-            using var key = Registry.CurrentUser.OpenSubKey(
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(
                 @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
 
             // AppsUseLightTheme is 0 for dark and 1 for light.
             return key?.GetValue("AppsUseLightTheme") is int value && value == 0;
         }
+
+        #endregion
+
+        #region Private Methods
 
         /// <summary>
         /// Applies the specified theme mode to the Material Design palette.
@@ -93,8 +97,8 @@ namespace AzVideoDownloader.Services.Theming
         /// </summary>
         private static void ApplyTheme(ThemeMode mode)
         {
-            var paletteHelper = new PaletteHelper();
-            var theme = paletteHelper.GetTheme();
+            PaletteHelper paletteHelper = new();
+            Theme theme = paletteHelper.GetTheme();
 
             theme.SetBaseTheme(
                 mode == ThemeMode.Dark ||
@@ -104,5 +108,18 @@ namespace AzVideoDownloader.Services.Theming
 
             paletteHelper.SetTheme(theme);
         }
+
+        #endregion
+
+        #region Nested Types
+
+        public enum ThemeMode
+        {
+            System,
+            Light,
+            Dark
+        }
+
+        #endregion
     }
 }

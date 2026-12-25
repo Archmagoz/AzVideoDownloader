@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 
 using AzVideoDownloader.Services.Theming;
 
@@ -10,15 +10,25 @@ namespace AzVideoDownloader
     /// </summary>
     public partial class SettingsWindow : Window
     {
+        #region Fields
+
         // Prevents setting changes from being persisted during initialization:
         // assigning IsChecked in LoadSettings raises the same events as a user click.
         private bool _isLoadingSettings;
+
+        #endregion
+
+        #region Constructors
 
         public SettingsWindow()
         {
             InitializeComponent();
             LoadSettings();
         }
+
+        #endregion
+
+        #region Private Methods
 
         /// <summary>
         /// Loads persisted settings into the UI.
@@ -116,5 +126,7 @@ namespace AzVideoDownloader
         {
             Close();
         }
+
+        #endregion
     }
 }

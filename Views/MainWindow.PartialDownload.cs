@@ -12,15 +12,20 @@ namespace AzVideoDownloader
     /// </summary>
     public partial class MainWindow
     {
-        // Number of digits in the fixed HH:mm:ss timestamp representation.
+        #region Fields
+
+
         private const int TimestampDigitCount = 6;
 
         // Upper bound of the two-digit hours field. The format has no day component,
         // so the largest representable value is 99:59:59.
         private const int MaxTimestampHours = 99;
 
-        // Largest representable timestamp (99:59:59).
         private static readonly TimeSpan MaxTimestamp = new(MaxTimestampHours, 59, 59);
+
+        #endregion
+
+        #region Private Methods
 
         /// <summary>
         /// Synchronizes the digit state with the displayed text when the control receives focus.
@@ -45,7 +50,7 @@ namespace AzVideoDownloader
             if (sender is not TextBox textBox)
                 return;
 
-            var digits = new string(e.Text.Where(char.IsDigit).ToArray());
+            string digits = new(e.Text.Where(char.IsDigit).ToArray());
 
             if (digits.Length > 0)
                 SetTimestampDigits(textBox, GetTimestampDigits(textBox) + digits);
@@ -77,8 +82,8 @@ namespace AzVideoDownloader
                 return;
             }
 
-            var value = e.SourceDataObject.GetData(DataFormats.Text) as string ?? string.Empty;
-            var digits = new string(value.Where(char.IsDigit).ToArray());
+            string value = e.SourceDataObject.GetData(DataFormats.Text) as string ?? string.Empty;
+            string digits = new(value.Where(char.IsDigit).ToArray());
 
             if (digits.Length > 0)
                 SetTimestampDigits(textBox, digits);
@@ -100,10 +105,10 @@ namespace AzVideoDownloader
                 value = MaxTimestamp;
 
             // Truncate (not round) to whole seconds so the value never exceeds the real duration.
-            var totalSeconds = (int)value.TotalSeconds;
-            var hours = totalSeconds / 3600;
-            var minutes = totalSeconds % 3600 / 60;
-            var seconds = totalSeconds % 60;
+            int totalSeconds = (int)value.TotalSeconds;
+            int hours = totalSeconds / 3600;
+            int minutes = totalSeconds % 3600 / 60;
+            int seconds = totalSeconds % 60;
 
             SetTimestampDigits(textBox, $"{hours:00}{minutes:00}{seconds:00}");
         }
@@ -155,14 +160,14 @@ namespace AzVideoDownloader
         {
             seconds = 0;
 
-            var parts = value?.Split(':');
+            string[]? parts = value?.Split(':');
 
             if (parts is not { Length: 3 })
                 return false;
 
-            if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var hours) ||
-                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) ||
-                !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var secs))
+            if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int hours) ||
+                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int minutes) ||
+                !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int secs))
             {
                 return false;
             }
@@ -188,5 +193,7 @@ namespace AzVideoDownloader
                 && endSeconds > startSeconds
                 && !(_currentVideoDurationSeconds is double duration && endSeconds > duration);
         }
+
+        #endregion
     }
 }

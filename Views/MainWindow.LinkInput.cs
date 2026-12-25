@@ -11,13 +11,19 @@ namespace AzVideoDownloader
     /// </summary>
     public partial class MainWindow
     {
-        // Delay before fetching video information after the link input changes.
+        #region Fields
+
+
         private static readonly TimeSpan LinkDebounceDelay = TimeSpan.FromMilliseconds(700);
 
         // Coalesces rapid input changes so a metadata fetch is not started on every keystroke.
         // Assigned in the constructor, which may return early when the bundled tools
         // cannot be extracted (the app shuts down), hence the null! initializer.
         private readonly DebouncedTrigger _linkDebounce = null!;
+
+        #endregion
+
+        #region Private Methods
 
         private void PasteLinkButton_Click(object sender, RoutedEventArgs e)
         {
@@ -37,15 +43,17 @@ namespace AzVideoDownloader
                 DispatcherPriority.Background);
         }
 
-        private void InputLink_TextChanged(object sender, TextChangedEventArgs e)
+        private void InputLink_TextChanged(object sender, TextChangedEventArgs e) => ScheduleFetch();
+
+        private void OnSessionChanged(object sender, RoutedEventArgs e) => ScheduleFetch();
+
+        private void ScheduleFetch()
         {
+            _fetchCts?.Cancel();
+            ResetToDefaultState();
             if (string.IsNullOrWhiteSpace(InputLink.Text))
             {
-                // Clear the UI immediately when the link is empty: drop any pending
-                // debounce and abort an in-flight fetch so stale results are not shown.
                 _linkDebounce.Cancel();
-                _fetchCts?.Cancel();
-                ResetToDefaultState();
                 return;
             }
 
@@ -54,7 +62,15 @@ namespace AzVideoDownloader
 
         // Fire-and-forget: FetchVideoInfoAsync is expected to handle its own errors,
         // since nothing observes the returned task here.
-        private void OnLinkDebounceElapsed() =>
-            _ = FetchVideoInfoAsync(InputLink.Text.Trim());
+        private void OnLinkDebounceElapsed()
+        {
+            string link = InputLink.Text.Trim();
+            if (Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) && uri.Scheme is "http" or "https")
+                _ = FetchVideoInfoAsync(link);
+            else
+                ProgressPercentText.Text = "URL inválida";
+        }
+
+        #endregion
     }
 }
